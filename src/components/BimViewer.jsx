@@ -59,6 +59,20 @@ const createHBeamGeometry = (width, depth, length) => {
   return geo;
 };
 
+// Edge helper to draw professional razor-sharp CAD borders
+const addCadEdges = (mesh, color = 0x4facfe, opacity = 0.28, threshold = 18) => {
+  if (!mesh || !mesh.geometry) return;
+  const edges = new THREE.EdgesGeometry(mesh.geometry, threshold);
+  const lineMat = new THREE.LineBasicMaterial({
+    color: color,
+    transparent: true,
+    opacity: opacity,
+    clippingPlanes: mesh.material.clippingPlanes || []
+  });
+  const line = new THREE.LineSegments(edges, lineMat);
+  mesh.add(line);
+};
+
 export default function BimViewer() {
   const mountRef = useRef(null);
   
@@ -170,7 +184,7 @@ export default function BimViewer() {
     renderer.setSize(initialWidth, initialHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.localClippingEnabled = true; // Enable clipping!
     mountRef.current.appendChild(renderer.domElement);
     rendererRef.current = renderer;
@@ -185,7 +199,7 @@ export default function BimViewer() {
     controlsRef.current = controls;
 
     // --- Advanced Lighting for realistic CAD Look ---
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
     scene.add(ambientLight);
 
     // Warm main sun light
@@ -370,12 +384,14 @@ export default function BimViewer() {
           height: columnHeight + 'm',
           load: '설계 허용 하중 1,200 kN' 
         };
+        addCadEdges(colMesh, 0x00f2fe, 0.45);
         structureGroup.add(colMesh);
 
         // 기둥 상단 브래킷 연결판 디테일
         const bracketGeo = new THREE.BoxGeometry(0.8, 0.15, 0.8);
         const bracket = new THREE.Mesh(bracketGeo, steelMat);
         bracket.position.set(x, columnHeight - 2.5, z);
+        addCadEdges(bracket, 0x00f2fe, 0.35);
         structureGroup.add(bracket);
       }
     }
@@ -393,6 +409,7 @@ export default function BimViewer() {
       beamMesh.receiveShadow = true;
       beamMesh.name = name;
       beamMesh.userData = { category: 'structure', spec: 'H-Beam 400x200x8x13', material: 'SM490', length: length + 'm' };
+      addCadEdges(beamMesh, 0x00f2fe, 0.45);
       structureGroup.add(beamMesh);
     };
 
@@ -459,6 +476,7 @@ export default function BimViewer() {
     foundationMesh.receiveShadow = true;
     foundationMesh.name = 'B1층 기초 옹벽';
     foundationMesh.userData = { category: 'structure', spec: '매트 기초 및 RC 기초벽 두께 400', concrete: '25-24-150 강도 보장', volume: '583 ㎥' };
+    addCadEdges(foundationMesh, 0x94a3b8, 0.3);
     structureGroup.add(foundationMesh);
 
     // 4) 각 층 슬래브 Slab (Concrete Slabs)
@@ -471,6 +489,7 @@ export default function BimViewer() {
       slabMesh.receiveShadow = true;
       slabMesh.name = `${idx + 1}층 슬래브 Slab`;
       slabMesh.userData = { category: 'structure', spec: '철근 콘크리트 슬래브 T210', concrete: 'C24 일반 콘크리트', steelBar: 'HD13@150 복배근' };
+      addCadEdges(slabMesh, 0x94a3b8, 0.3);
       structureGroup.add(slabMesh);
     });
 
@@ -504,6 +523,7 @@ export default function BimViewer() {
       ductMesh.castShadow = true;
       ductMesh.name = name;
       ductMesh.userData = { category: 'mep', spec: '600x400 아연도 사각 덕트', system: '냉난방 공조 환기 주덕트', insulation: '그라스울 T25 알루미늄 박판 마감' };
+      addCadEdges(ductMesh, 0xffffff, 0.3, 15);
       mepGroup.add(ductMesh);
 
       // 덕트 고정용 지지 행거 벨트 철제 프레임 추가 (디테일 업!)
@@ -511,6 +531,7 @@ export default function BimViewer() {
       const hangerMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.9 });
       const hanger = new THREE.Mesh(hangerGeo, hangerMat);
       hanger.position.set(x, y - height / 2 - 0.05, z);
+      addCadEdges(hanger, 0x000000, 0.2);
       mepGroup.add(hanger);
 
       // HVAC Duct joint flanges (collars) every 2.5 meters for micro-realism!
@@ -526,6 +547,7 @@ export default function BimViewer() {
           flangeMesh.position.set(x + offset, y, z);
         }
         flangeMesh.clippingPlanes = [clippingPlane];
+        addCadEdges(flangeMesh, 0xffffff, 0.2, 15);
         mepGroup.add(flangeMesh);
       }
     };
@@ -552,6 +574,7 @@ export default function BimViewer() {
       pipeMesh.castShadow = true;
       pipeMesh.name = name;
       pipeMesh.userData = { category: 'mep', spec: 'D150 백관 탄소강관', system: '급수 공급/환수 메인 루프 배관', pressure: '1.6 MPa (중고압 설계)' };
+      addCadEdges(pipeMesh, 0xffffff, 0.25, 20);
       mepGroup.add(pipeMesh);
 
       // Add a detailed red handwheel gate valve on water pipe segment A for amazing CAD realism!
@@ -626,6 +649,7 @@ export default function BimViewer() {
       pipeMesh.castShadow = true;
       pipeMesh.name = name;
       pipeMesh.userData = { category: 'mep', spec: 'D100 일반 소방용 압력배관강관', system: '소방 스프링클러 주관 분기망', standard: 'KSD 3507 국산 강관 일체' };
+      addCadEdges(pipeMesh, 0xffffff, 0.25, 20);
       mepGroup.add(pipeMesh);
     };
 
@@ -662,10 +686,12 @@ export default function BimViewer() {
       const frameGeo = new THREE.BoxGeometry(width, 0.08, 0.08);
       const frameTop = new THREE.Mesh(frameGeo, frameMat);
       frameTop.position.set(0, height/2, 0);
+      addCadEdges(frameTop, 0x00f2fe, 0.3);
       sideGroup.add(frameTop);
 
       const frameBottom = new THREE.Mesh(frameGeo, frameMat);
       frameBottom.position.set(0, -height/2, 0);
+      addCadEdges(frameBottom, 0x00f2fe, 0.3);
       sideGroup.add(frameBottom);
 
       // Glass Sheet
